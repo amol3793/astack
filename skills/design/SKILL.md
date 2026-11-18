@@ -69,7 +69,7 @@ and treat the old look as an anti-reference, never as a base to polish.
    config. A missing `DESIGN.md` does not mean greenfield.
 2. **Walk the main task before any code.** Write the steps a user takes to finish the
    one job of this screen, then run them against the UX rules (U1-U24), the HIG habits
-   (H1-H10) and the Scale question below. Draw every component to the craft rules
+   (H1-H10) and the Scale question below. Design all seven screen states (S1-S7) before the happy path is polished. Draw every component to the craft rules
    (C1-C10), clear of the dashboard tells (T1-T5) on a data screen, and give each touch its motion answer (M1-M6, A1-A12, R1-R20). Fix the flow on paper; it is cheapest there.
 3. **Use the real system when the brief names one.** shadcn, Radix, Material, Fluent:
    install the official package, do not hand-recreate its CSS, and do not import a
@@ -135,8 +135,37 @@ Notes:
 - Colour is never the only carrier of meaning. Contrast: 4.5:1 body, 3:1 large text.
 - `prefers-reduced-motion` respected. Rapid interaction may cancel animation but the
   final state, focus and content must stay correct.
-- Empty, loading, error and offline states exist for every list and every fetch.
+- Every list and every fetch has the seven screen states S1-S7 below.
 - Both themes checked if the surface has both.
+
+## Screen states — seven, beyond the happy path (owner list, 2026-11-18)
+
+A screen is designed when every state it can land in is designed, not only the one with
+data. BUILD draws all seven for each list and fetch; CRITIQUE checks them at level 4.
+
+| # | State | Do | Check |
+|---|---|---|---|
+| S1 | Empty: there is no data yet | say what will appear here and why it is empty, then give the one action that fills it (add the first item, import, pick a template); a first-run empty state differs from a "you cleared everything" one | no list or chart renders blank or as "No data"; every empty state has a heading, one line of why, and a primary action |
+| S2 | Loading: make the wait feel short | a skeleton in the final layout's shape, shown at once; keep anything already known on screen; optimistic update for the user's own action; no spinner for a wait under about 300 ms, so it never flashes | on a throttled load the layout does not jump when content arrives; no full-screen spinner where a skeleton fits |
+| S3 | Error: what went wrong and how to fix it | plain words for what happened, what the user can do about it, and a retry button; keep what they typed; show the error where it happened (inline for a field, in place for a section), never a raw code or stack trace | every caught fetch error renders a message plus an action; no `Error: 500` or `undefined` reaches the screen |
+| S4 | No internet: keep what works | cached content stays on screen with a quiet "offline, showing what was saved at 10:42"; say which actions still work and queue the ones that can wait; reconnect resyncs without a reload | turn the network off in devtools: the screen keeps its content, names what still works, and recovers when the network returns |
+| S5 | Slow network: show real progress and offer a lighter path | progress that is real (bytes, steps, "3 of 12"), never a fake bar that stalls at 90%; after about 5 seconds, offer a lighter path (smaller image, text only, continue in the background, cancel) | on a "Slow 4G" throttle, an upload or long load shows real progress and, after the wait, a lighter option |
+| S6 | No search results: suggest, never a dead end | echo the query, offer a typo fix ("Did you mean squat?"), loosen or clear filters in one tap, show popular or recent items, and say what can be searched | search a misspelling and a nonsense string: both screens offer a next step that leads somewhere |
+| S7 | Permission denied: explain why and give a way back | two cases, one rule. A refused browser permission (camera, location, notifications): say what the feature needs it for, how to turn it on in settings, and offer the path that works without it (upload a photo instead of the camera). No access (signed out, 403, someone else's item): say why in plain words and give the way back (sign in, request access, go home) | deny the camera prompt and open a page you cannot access: each shows a reason and a working way out, never a blank page or a bare "403" |
+
+Notes:
+
+- These sharpen rules that already exist, so the older rule stays and this row is the
+  detail. S1 with H2 (an empty section explains why). S2 with H8, U12 and U16. S3 with
+  U20 (the message says what happened and what to do, and keeps what was typed). S5 with
+  U16, H8 and the `performance` skill. S6 with U23 (accept the input people really type).
+  S7 with H7 (ask for a permission when the user first needs it).
+- None of the seven contradicts an older rule, so there is no new conflict row.
+- S4 asks for cached content. An app with no offline cache meets it by keeping what is
+  already rendered, instead of swapping the screen for an error. A full offline mode is a
+  product decision, not a design default.
+- Copy for every state follows the floor: say what the user can do, not what the system
+  did.
 
 ## Component craft — how the pieces are drawn (owner list, 2026-11-17)
 
@@ -406,7 +435,7 @@ if you cannot quote the line or point at the pixel, suppress it.
   1  does it do the job          task completes, primary action obvious, U1-U24, H1-H10
   2  hierarchy                   one thing reads first, then second; T3 on a dashboard
   3  consistency                 same thing looks the same everywhere
-  4  states                      hover, focus, disabled, empty, error, loading
+  4  states                      hover, focus, disabled; screen states S1-S7
   5  accessibility               contrast, focus order, labels, motion
   6  responsive                  400px, 768px, 1440px
   7  craft                       spacing rhythm, alignment, type scale, component craft C1-C10, motion feel M1-M6, animation principles A1-A12, motion recipes R1-R20

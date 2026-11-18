@@ -67,7 +67,8 @@ for (const s of skillDirs) {
     const f = path.join(root, "skills", s, "SKILL.md");
     if (!fs.existsSync(f)) return "no SKILL.md";
     const t = fs.readFileSync(f, "utf8");
-    const m = t.match(/^---\n([\s\S]*?)\n---/);
+    // \r? so a Windows checkout with core.autocrlf=true (CRLF working copy) still parses.
+    const m = t.match(/^---\r?\n([\s\S]*?)\r?\n---/);
     if (!m) return "no frontmatter block";
     if (!/^name:\s*\S/m.test(m[1])) return "no name:";
     if (!/^description:\s*\S/m.test(m[1])) return "no description:";
@@ -597,9 +598,21 @@ check("design skill keeps all twenty UX rules", () => {
 check("design skill applies its rules in BUILD and reports them in CRITIQUE", () => {
   const body = fs.readFileSync(path.join(root, "skills", "design", "SKILL.md"), "utf8");
   if (!/Walk the main task before any code/.test(body)) return "BUILD has no main-task step";
-  if (!/U1-U20/.test(body) || !/H1-H10/.test(body)) return "BUILD or CRITIQUE does not name U1-U20 and H1-H10";
+  // U1-U20 became U1-U24 when Amol's Laws of UX list (2026-11-17) added U21-U24.
+  if (!/U1-U24/.test(body) || !/H1-H10/.test(body)) return "BUILD or CRITIQUE does not name U1-U24 and H1-H10";
   if (!/design critique:/.test(body) || !/Never write SOUND with a FAIL/.test(body)) return "no critique report";
   if (!/INP 200 ms/.test(body)) return "U12 does not point at the INP budget";
+});
+
+// Amol's screen-states list, 2026-11-18: seven states beyond the happy path, applied in
+// BUILD and checked in CRITIQUE. includes(), not a "\n" regex, so a CRLF checkout passes.
+check("design skill keeps the seven screen states S1-S7 in BUILD and CRITIQUE", () => {
+  const body = fs.readFileSync(path.join(root, "skills", "design", "SKILL.md"), "utf8");
+  for (let i = 1; i <= 7; i++) if (!body.includes("| S" + i + " |")) return "no row S" + i;
+  const need = ["Empty", "Loading", "Error", "No internet", "Slow network", "No search results", "Permission denied"];
+  const missing = need.filter((t) => !body.includes("| " + t));
+  if (missing.length) return "missing state: " + missing.join(", ");
+  if ((body.match(/S1-S7/g) || []).length < 3) return "S1-S7 not named in BUILD, Resilience and CRITIQUE";
 });
 
 check("design skill keeps the ten Apple HIG habits, dated and sourced", () => {
@@ -690,7 +703,7 @@ check("hooks.json registers the router on UserPromptSubmit", () => {
 // enforced by a hook rather than remembered.
 function agentFrontmatter(name) {
   const t = fs.readFileSync(path.join(root, "agents", name + ".md"), "utf8");
-  const m = t.match(/^---\n([\s\S]*?)\n---/);
+  const m = t.match(/^---\r?\n([\s\S]*?)\r?\n---/);
   return m ? m[1] : "";
 }
 
@@ -715,7 +728,7 @@ check("judgment skills are pinned to Opus, and only those", () => {
   const want = new Set(["review", "security", "scale", "launch", "product"]);
   for (const s of skillDirs) {
     const t = fs.readFileSync(path.join(root, "skills", s, "SKILL.md"), "utf8");
-    const fm = t.match(/^---\n([\s\S]*?)\n---/)[1];
+    const fm = t.match(/^---\r?\n([\s\S]*?)\r?\n---/)[1];
     const model = (fm.match(/^model:\s*(\S+)/m) || [])[1] || null;
     if (want.has(s) && model !== "opus") return `${s} is on ${model}, want opus`;
     if (!want.has(s) && model) return `${s} pins ${model}; only the judgment skills pin a model`;
