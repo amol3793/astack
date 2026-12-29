@@ -11,23 +11,4 @@ function readInput() {
   }
 }
 
-// A PreToolUse decision MUST be nested under hookSpecificOutput.
-// Claude Code ignores a top-level permissionDecision.
-function decide(decision, reason) {
-  process.stdout.write(
-    JSON.stringify({
-      hookSpecificOutput: {
-        hookEventName: "PreToolUse",
-        permissionDecision: decision,
-        permissionDecisionReason: reason,
-      },
-    })
-  );
-  process.exit(0);
-}
-
-function allow() {
-  process.exit(0);
-}
-
-module.exports = { readInput, decide, allow };
+module.exports = { readInput };

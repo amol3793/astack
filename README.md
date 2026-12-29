@@ -1,7 +1,7 @@
 # astack
 
 Amol's personal engineering operating system for the Easeur ecosystem.
-One Claude Code plugin: 16 skills, 6 hooks, 2 agents, layered product context, three kinds of
+One Claude Code plugin: 16 skills, 2 hooks, 2 agents, layered product context, three kinds of
 memory, and a router so you never have to remember a skill name.
 
 ```
@@ -74,20 +74,15 @@ suite. Patterns come from your own prompt history.
 `test-driven-development` and `verification-before-completion` stay in superpowers and
 are called by name. They are better than a rewrite would be. Details: `docs/skills.md`.
 
-## Hooks — these run whether or not the model remembers
+## Hooks — they load context, they never ask or block
 
 | Hook | Fires on | Does |
 |---|---|---|
 | `router` | Every prompt | Names the skill that fits |
-| `careful` | Bash | Denies Cloudflare writes and force-push to main; asks before destructive commands |
-| `commit-gate` | Bash | Asks before every commit and push — your manual-test rule, enforced |
-| `secret-scan` | Write, Edit | Asks before writing anything that looks like a credential |
 | `session-start` | Session start | Loads the spine plus this repo's product context |
-| `routing-gate` | Write, Edit, Stop, shell failures | Once `model-routing` is invoked: advisor before a 4th file, advisor review before finishing, escalation after 3 failures |
 
-Every one has an off switch: `ASTACK_ROUTER=off`, `ASTACK_CAREFUL=off`,
-`ASTACK_COMMIT_GATE=off`, `ASTACK_SECRET_SCAN=off`, `ASTACK_ROUTING=off`. Details:
-`docs/hooks.md`.
+The hooks that asked or blocked were removed on 2026-12-29 (`docs/architecture/decisions.md`,
+D009). `ASTACK_ROUTER=off` silences the router. Details: `docs/hooks.md`.
 
 ## Agents
 
@@ -147,16 +142,14 @@ node scripts/gen-ecc-catalogue.cjs   # regenerate after an ECC update
 node test/validate.cjs
 ```
 
-196 checks: manifests, skill frontmatter, hook wiring, hook behaviour against real
-command strings, and router accuracy on real prompts. The suite has already caught
-three bugs — `--force-with-lease` flagged as a force-push, and two router
-misclassifications.
+About 135 checks: manifests, skill frontmatter, hook wiring, a check that no
+hook can ask or block, and router accuracy on real prompts.
 
 ## Docs
 
 - `docs/getting-started.md` — install, first run, escape hatches
 - `docs/skills.md` — every skill, and what is deliberately not duplicated
-- `docs/hooks.md` — what each hook enforces and how to add one
+- `docs/hooks.md` — what each hook loads and how to add one
 - `docs/architecture/overview.md` — the shape and why
 - `docs/architecture/decisions.md` — chosen, rejected, and what reopens it
 - `docs/architecture/not-included.md` — everything evaluated and excluded
@@ -166,6 +159,6 @@ misclassifications.
 ## History
 
 This repo was a fork of [garrytan/gstack](https://github.com/garrytan/gstack), preserved
-on the `gstack-upstream-v1.84.1` branch and on `upstream/main`. Nine of its best ideas
-live on in `context/spine.md`, `skills/review/SKILL.md` and `hooks/careful.cjs`.
+on the `gstack-upstream-v1.84.1` branch and on `upstream/main`. The best of its
+ideas live on in `context/spine.md` and `skills/review/SKILL.md`.
 `docs/architecture/not-included.md` says what was left behind and why.

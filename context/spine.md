@@ -79,9 +79,9 @@ Report `CLEAN`, `DRIFT` (extra work not requested), or `MISSING` (requirements d
 ## Safety
 
 - Cloudflare is **read-only** unless Amol confirms the specific change after being told
-  exactly what it alters. This is enforced by the `careful` hook, not by memory.
-- Never `git commit` or `git push` until Amol says his own manual test passed. The
-  `commit-gate` hook asks; the answer is his, not yours.
+  exactly what it alters. No hook checks this: following it is on you.
+- Never `git commit` or `git push` until Amol says his own manual test passed, or asks
+  for the commit. No hook checks this either.
 - Personal data lives in `easeurhealth` and `easeurwear`. Public writes stay in
   `easeurweb`. Never mix them.
 

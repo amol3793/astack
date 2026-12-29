@@ -37,13 +37,8 @@ skills, and it enforces two rules that were previously only written down.
               superpowers:brainstorming
               superpowers:writing-plans      <- called, not copied
                             |
-                       PreToolUse
-                            |
-        +-------------------+-------------------+
-        |                   |                   |
-   careful.cjs        commit-gate.cjs     secret-scan.cjs
-   destructive        never commit        no credentials
-   + Cloudflare       untested work       in tracked files
+                   the work itself
+          (no hook asks or blocks, see D009)
 ```
 
 ## Why this shape
@@ -72,11 +67,10 @@ astack is built against those three, not against a feature list.
 | Product context | Only in that repo | ~40 lines |
 | Lessons | Every session, if non-empty | grows slowly, pruned |
 | Skills | On invocation | name + description only until used |
-| Hooks | Per tool call | no context cost at all |
+| Hooks | Session start, each prompt | the spine, or one line |
 
-Hooks are the cheapest place to put a rule and the only place a rule actually holds.
-Anything that must **always** happen goes in a hook. Anything that needs judgment
-goes in a skill. Nothing important goes in prose alone.
+Hooks here only load context. The two standing rules above are back to being text: hooks
+enforced them until 2026-12-29, when the owner removed every hook that asks or blocks (D009).
 
 ## What astack deliberately does not own
 

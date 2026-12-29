@@ -1,7 +1,7 @@
 ---
 name: model-routing
 argument-hint: "[the task, in plain words]"
-description: Token Optimization and Smart Model Routing. Use at the start of a complex or multi-file task, a long session, or when Amol says "model routing", "save tokens", "token optimization", "cheaper model", "lower models", "reduce cost" or "use Opus or Fable only as an advisor". Runs the work on a cheap driver, sends searches to a Haiku scout, keeps the strongest model for short advisor checkpoints, and arms hooks that enforce those checkpoints.
+description: Token Optimization and Smart Model Routing. Use at the start of a complex or multi-file task, a long session, or when Amol says "model routing", "save tokens", "token optimization", "cheaper model", "lower models", "reduce cost" or "use Opus or Fable only as an advisor". Runs the work on a cheap driver, sends searches to a Haiku scout and keeps the strongest model for short advisor checkpoints.
 ---
 
 # Token Optimization and Smart Model Routing
@@ -18,15 +18,9 @@ stops reading every file and typing every edit.
      |-- advisor  (Fable, read-only)  approves the plan, reviews the diff, unblocks
 ```
 
-## Step 1: arm the gates
+## Step 1: check the session model
 
-Run this once. It is safe to run again.
-
-```bash
-node "${CLAUDE_PLUGIN_ROOT}/hooks/routing-gate.cjs" arm ${CLAUDE_SESSION_ID}
-```
-
-Then check the session model. If this session runs on Opus or Fable, say so in one line:
+If this session runs on Opus or Fable, say so in one line:
 "This session is on <model>. `/model sonnet` makes the driver cheap; the advisor stays on
 Fable." Carry on either way. The model is the owner's choice.
 
@@ -153,7 +147,7 @@ Go up one rung at a time. Say which rung and why.
 | The scout's answer is thin or unsure | Driver reads the cited range itself |
 | A first attempt failed for a reason you understand | Driver retries once, medium effort |
 | Two attempts failed, or you are guessing | Raise effort to high and restate the assumption that may be wrong |
-| Three shell failures in a row (the hook will tell you) | Brief the advisor with the exact error text |
+| Three shell failures in a row (count them yourself) | Brief the advisor with the exact error text |
 | The advisor returns `ASK-USER`, or advisor and driver disagree | Stop and ask Amol with a decision brief |
 
 Going down is allowed too: once the advisor has approved a plan, execution is mechanical
@@ -186,7 +180,7 @@ route: advisor (Fable) for the plan, score 3: schema change, 6 files, auth
 route: stayed on driver, score 0
 ```
 
-At the end of an armed task, add to the completion report:
+At the end of a routed task, add to the completion report:
 
 ```
 Routing    advisor calls: N   scout calls: N   escalations: N
@@ -202,17 +196,13 @@ the next session could use, if you saw one. Do not invent a saving you did not m
 |---|---|
 | Advisor and scout run on Fable and Haiku | `agents/advisor.md`, `agents/scout.md` frontmatter |
 | Judgment skills run on Opus | `model: opus` in their `SKILL.md` |
-| Advisor before a 4th file is edited | `routing-gate` hook, hard deny |
-| Advisor review when 3 or more files changed | `routing-gate` hook, blocks the stop once |
-| Stop retrying after 3 shell failures | `routing-gate` hook, feedback to the model |
-| Everything else in this file | Advice. The model can get it wrong. |
+| Everything else in this file, the three advisor checkpoints included | Advice. Nothing stops you if you skip one, so do not. |
 
-The hook cannot see or change the session model. Starting on Sonnet is the owner's step.
+Starting on Sonnet is the owner's step.
 
 ## Thresholds
 
-`routing.json`, next to this file. Whole numbers above zero; anything else falls back to
-the default.
+Set in `routing.json`, next to this file. Whole numbers above zero.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -221,11 +211,3 @@ the default.
 | `escalateAfterFailures` | 3 | Shell failures in a row before the escalation message |
 
 Raise the numbers if the advisor is called too often; lower them for risky repos.
-Inspect or reset a session:
-
-```bash
-node "${CLAUDE_PLUGIN_ROOT}/hooks/routing-gate.cjs" status ${CLAUDE_SESSION_ID}
-node "${CLAUDE_PLUGIN_ROOT}/hooks/routing-gate.cjs" disarm ${CLAUDE_SESSION_ID}
-```
-
-`ASTACK_ROUTING=off` turns every gate off.

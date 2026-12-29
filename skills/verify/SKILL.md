@@ -59,8 +59,8 @@ documented line, or a live probe. Pattern-matching to a familiar story is not ev
 
 ## Step 4 — the manual-test handoff
 
-Amol tests by hand before anything is committed. That is his rule, and the
-`commit-gate` hook enforces it. Your job is to make his test cheap and unambiguous.
+Amol tests by hand before anything is committed. That is his rule, and
+no hook enforces it. Your job is to make his test cheap and unambiguous.
 
 Produce exactly this, filled in:
 

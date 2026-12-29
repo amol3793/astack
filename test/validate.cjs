@@ -24,17 +24,6 @@ function readJSON(rel) {
   return JSON.parse(fs.readFileSync(path.join(root, rel), "utf8"));
 }
 
-// Run a hook with a fake tool call, return its decision or null.
-function runHook(hook, toolInput, env = {}, cwd) {
-  const out = execFileSync("node", [path.join(root, "hooks", hook)], {
-    input: JSON.stringify({ tool_input: toolInput, ...(cwd ? { cwd } : {}) }),
-    env: { ...process.env, ...env },
-    encoding: "utf8",
-  });
-  if (!out.trim()) return null;
-  return JSON.parse(out).hookSpecificOutput.permissionDecision;
-}
-
 // ---------- manifests ----------
 check("plugin.json parses and names astack", () => {
   const p = readJSON(".claude-plugin/plugin.json");
@@ -101,208 +90,17 @@ check("hooks.json references only files that exist", () => {
   if (missing.length) return `missing: ${missing.join(", ")}`;
 });
 
-// ---------- hook behaviour ----------
-const SAFE = "npm test";
-const BUILD_CLEANUP = "rm -rf node_modules";
-
-check("careful allows an ordinary command", () =>
-  runHook("careful.cjs", { command: SAFE }) === null ? null : "did not allow"
-);
-
-check("careful allows removing build artefacts", () =>
-  runHook("careful.cjs", { command: BUILD_CLEANUP }) === null ? null : "asked about node_modules"
-);
-
-check("careful denies a Cloudflare write", () => {
-  const d = runHook("careful.cjs", { command: "wrangler deploy" });
-  return d === "deny" ? null : `got ${d}`;
-});
-
-check("careful denies force-push to main", () => {
-  const d = runHook("careful.cjs", { command: "git push --force origin main" });
-  return d === "deny" ? null : `got ${d}`;
-});
-
-check("careful allows force-with-lease on a feature branch", () => {
-  const d = runHook("careful.cjs", {
-    command: "git push --force-with-lease origin feature/x",
-  });
-  return d === null ? null : `got ${d}`;
-});
-
-check("careful asks about a hard reset", () => {
-  const d = runHook("careful.cjs", { command: "git reset --hard HEAD~3" });
-  return d === "ask" ? null : `got ${d}`;
-});
-
-check("careful honours its escape hatch", () => {
-  const d = runHook("careful.cjs", { command: "wrangler deploy" }, { ASTACK_CAREFUL: "off" });
-  return d === null ? null : `got ${d}`;
-});
-
-// ---------- deploy paths the HIGH tier cannot see (added 2026-11-16) ----------
-// Guards: a production deploy never runs without a confirmation, whichever shell or
-// command shape carries it.
-const DEPLOY_PATHS = [
-  ['gh workflow run "Deploy to Cloudflare" --ref main', "ask", "CI deploy dispatch"],
-  ['gh workflow run "Deploy to Cloudflare" -R founder-easeur/eat', "ask", "CI deploy dispatch, other repo"],
-  ["cd ../workout && npx wrangler deploy", "ask", "wrangler deploy inside a compound command"],
-  ["gh workflow run nightly-watch.yml", null, "a workflow that is not a deploy"],
-  ["gh run list --workflow deploy.yml", null, "reading deploy runs"],
-];
-
-for (const [command, want, label] of DEPLOY_PATHS) {
-  check(`careful deploy path: ${label}`, () => {
-    const d = runHook("careful.cjs", { command });
-    return d === want ? null : `want ${want}, got ${d}`;
-  });
-}
-
-check("careful and commit-gate also guard PowerShell", () => {
-  const h = readJSON("hooks/hooks.json");
-  const entry = h.hooks.PreToolUse.find((e) =>
-    e.hooks.some((x) => x.command.includes("commit-gate.cjs"))
-  );
-  const tools = entry.matcher.split("|");
-  if (!tools.includes("Bash") || !tools.includes("PowerShell")) return `matcher is ${entry.matcher}`;
-  if (!entry.hooks.some((x) => x.command.includes("careful.cjs"))) return "careful not on the same matcher";
-});
-
-// ---------- file removal, per segment ----------
-// Regression guard for the first real false positive astack produced: a temp-file
-// cleanup at the end of a build pipeline was flagged as destructive because -f was
-// treated like -rf. A hook that cries wolf gets clicked through.
-const REMOVALS = [
-  // [command, expected decision, what it is]
-  ["rm -f ./measure-tmp.mjs", null, "force, one named file"],
-  ["rm tmp.txt", null, "plain removal"],
-  ["rm -rf node_modules", null, "build artefact"],
-  ["rm -rf .next dist", null, "build artefacts"],
-  ["npm test && rm -f ./out.tmp", null, "compound, safe cleanup"],
-  ["rm -rf src", "ask", "recursive on real source"],
-  ["rm -rf ../other-repo", "ask", "recursive outside the repo"],
-  ["rm -f *.log", "ask", "force with a glob"],
-  ["rm -f ~/.ssh/id_rsa", "ask", "force on a home path"],
-  ["rm -f /etc/hosts", null, "force on one absolute path"],
-  ["rm -f D:/work/easeur/wear/tmp.mjs", null, "force on one Windows absolute path"],
-  ["rm -rf /", "deny", "root"],
-  ["rm -rf ~", "deny", "home"],
-];
-
-for (const [command, want, label] of REMOVALS) {
-  check(`careful: ${label}`, () => {
-    const d = runHook("careful.cjs", { command });
-    return d === want ? null : `want ${want}, got ${d}`;
-  });
-}
-
-// git clean: asks in a main checkout, passes in a linked worktree (.git is a file).
-{
-  const os = require("os");
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "astack-clean-"));
-  const main = path.join(base, "main");
-  const wt = path.join(base, "wt");
-  fs.mkdirSync(path.join(main, ".git"), { recursive: true });
-  fs.mkdirSync(wt);
-  fs.writeFileSync(path.join(wt, ".git"), "gitdir: " + main + "/.git/worktrees/wt");
-  const CASES = [
-    ["git clean -fdq", main, "ask", "main checkout"],
-    ["git clean -fdq", wt, null, "linked worktree"],
-    ["git clean -n -fd", main, null, "dry run"],
-    ["cd ../wt && git checkout -q -f --detach HEAD && git clean -fdq", main, null, "cd into a worktree"],
-    ["cd ../main && git clean -fdq", wt, "ask", "cd out of a worktree into main"],
-    ["cd $X && git clean -fdq", wt, "ask", "unresolvable cd"],
-    ["git clean -fdq", path.join(wt, "sub"), null, "subdirectory of a worktree"],
-  ];
-  fs.mkdirSync(path.join(wt, "sub"));
-  for (const [command, cwd, want, label] of CASES) {
-    check("careful git clean: " + label, () => {
-      const d = runHook("careful.cjs", { command }, {}, cwd);
-      return d === want ? null : "want " + want + ", got " + d;
-    });
+// Owner request, 2026-12-29 (decision D009): no astack hook may ask, deny or block. Amol
+// approved every prompt unread, and a prompt stalled the work while he was away.
+check("hooks.json registers only hooks that cannot ask or block", () => {
+  const events = Object.keys(readJSON("hooks/hooks.json").hooks).sort();
+  const want = ["SessionStart", "UserPromptSubmit"];
+  if (events.join() !== want.join()) return `events are ${events.join(", ")}`;
+  for (const f of fs.readdirSync(path.join(root, "hooks")).filter((f) => f.endsWith(".cjs"))) {
+    const t = fs.readFileSync(path.join(root, "hooks", f), "utf8");
+    if (/permissionDecision|decision:\s*"block"|process\.exit\(2\)/.test(t)) return `${f} can ask or block`;
   }
-}
-
-// The command that actually fired the false positive, verbatim.
-check("careful allows the real temp-file cleanup pipeline", () => {
-  const command =
-    "sed -i " +
-    String.fromCharCode(39) + "s|a|b|" + String.fromCharCode(39) +
-    " " + JSON.stringify("C:/Users/x/AppData/Local/Temp/claude/y/scratchpad/measure-body.mjs") +
-    " && cp " + JSON.stringify("C:/Users/x/AppData/Local/Temp/claude/y/scratchpad/measure-body.mjs") +
-    " ./measure-tmp.mjs && node ./measure-tmp.mjs 2>&1 | tail -30; rm -f ./measure-tmp.mjs";
-  const d = runHook("careful.cjs", { command });
-  return d === null ? null : `got ${d}; an absolute path in a sed argument must not condemn the rm`;
 });
-
-check("commit-gate asks before commit", () => {
-  const d = runHook("commit-gate.cjs", { command: 'git commit -m "wip"' });
-  return d === "ask" ? null : `got ${d}`;
-});
-
-check("commit-gate asks before push", () => {
-  const d = runHook("commit-gate.cjs", { command: "git push origin main" });
-  return d === "ask" ? null : `got ${d}`;
-});
-
-check("commit-gate ignores a dry run", () => {
-  const d = runHook("commit-gate.cjs", { command: "git push --dry-run" });
-  return d === null ? null : `got ${d}`;
-});
-
-check("commit-gate ignores unrelated git commands", () => {
-  const d = runHook("commit-gate.cjs", { command: "git status" });
-  return d === null ? null : `got ${d}`;
-});
-
-check("secret-scan asks about a private key", () => {
-  const d = runHook("secret-scan.cjs", {
-    file_path: "src/config.ts",
-    content: "-----BEGIN RSA PRIVATE KEY-----\nAAAA\n",
-  });
-  return d === "ask" ? null : `got ${d}`;
-});
-
-check("secret-scan allows a .env.example placeholder", () => {
-  const d = runHook("secret-scan.cjs", {
-    file_path: ".env.example",
-    content: "SUPABASE_SERVICE_KEY=your_key_here_0123456789abcdef",
-  });
-  return d === null ? null : `got ${d}`;
-});
-
-check("secret-scan allows a fake key in a test fixture", () => {
-  const d = runHook("secret-scan.cjs", {
-    file_path: "tests/e2e/feedback.spec.ts",
-    content: 'const KEY = "sk-or-v1-e2e0123456789abcdef0123456789ab";',
-  });
-  return d === null ? null : `got ${d}`;
-});
-
-check("secret-scan still asks about a real-looking key in a test file", () => {
-  const d = runHook("secret-scan.cjs", {
-    file_path: "tests/e2e/feedback.spec.ts",
-    content: 'const KEY = "sk-or-v1-9fK2mQx7LpA4vRt8ZwYc3NbH6jUe";',
-  });
-  return d === "ask" ? null : `got ${d}`;
-});
-
-check("secret-scan asks when a fake and a real key share a write", () => {
-  const d = runHook("secret-scan.cjs", {
-    file_path: "src/config.ts",
-    content: 'a = "sk-fake-0123456789abcdefghij"\nb = "sk-9fK2mQx7LpA4vRt8ZwYc3NbH6jUe"',
-  });
-  return d === "ask" ? null : `got ${d}`;
-});
-
-check("secret-scan allows ordinary source", () => {
-  const d = runHook("secret-scan.cjs", {
-    file_path: "src/page.tsx",
-    content: "export default function Page() { return null }",
-  });
-  return d === null ? null : `got ${d}`;
-});
-
 
 // ---------- router ----------
 function routeOf(prompt) {
@@ -699,8 +497,8 @@ check("hooks.json registers the router on UserPromptSubmit", () => {
 });
 
 // ---------- model-routing (added 2026-11-17, owner request) ----------
-// Guards: strong models stay advisors, cheap models do the work, and the checkpoints are
-// enforced by a hook rather than remembered.
+// Guards: strong models stay advisors, cheap models do the work, and the skill keeps its
+// checkpoints. The hook that enforced them was removed 2026-12-29 (decision D009).
 function agentFrontmatter(name) {
   const t = fs.readFileSync(path.join(root, "agents", name + ".md"), "utf8");
   const m = t.match(/^---\r?\n([\s\S]*?)\r?\n---/);
@@ -745,9 +543,9 @@ check("model-routing thresholds parse and are whole numbers above zero", () => {
 check("model-routing skill keeps the quality floor and names what is enforced", () => {
   const body = fs.readFileSync(path.join(root, "skills", "model-routing", "SKILL.md"), "utf8");
   const need = [
-    "routing-gate.cjs\" arm", "The quality floor", "Escalation ladder", "Score the task",
+    "The quality floor", "Escalation ladder", "Score the task",
     "What is enforced and what is advice", "planGateFiles", "reviewGateFiles",
-    "escalateAfterFailures", "ASTACK_ROUTING=off", "Never spawn a worker on Opus or Fable",
+    "escalateAfterFailures", "Never spawn a worker on Opus or Fable",
     "Do not invent a saving you did not measure",
   ];
   const missing = need.filter((t) => !body.includes(t));
@@ -763,161 +561,13 @@ check("model-routing skill preloads the task brief and takes the task as an argu
   return missing.length ? "missing: " + missing.join(", ") : null;
 });
 
-check("hooks.json wires routing-gate to every event it handles", () => {
-  const h = readJSON("hooks/hooks.json").hooks;
-  const wired = (event, tool) =>
-    (h[event] || []).some(
-      (g) =>
-        g.hooks.some((x) => x.command.includes("routing-gate.cjs")) &&
-        (!tool || (g.matcher || "").split("|").includes(tool))
-    );
-  const need = [
-    ["PreToolUse", "Write"], ["PreToolUse", "Edit"], ["PreToolUse", "Skill"],
-    ["PostToolUse", "Bash"], ["PostToolUseFailure", "Bash"], ["PostToolUseFailure", "PowerShell"],
-    ["SubagentStop", null], ["Stop", null],
-  ];
-  const missing = need.filter(([e, t]) => !wired(e, t)).map(([e, t]) => e + (t ? ":" + t : ""));
-  if (missing.length) return "not wired: " + missing.join(", ");
-  // A matcher that names agent types would miss a plugin-prefixed "astack:advisor".
-  if (h.SubagentStop.some((g) => "matcher" in g)) return "SubagentStop must not take a matcher";
-});
-
-// Behaviour: one fake session, driven through the events in order.
-{
-  const os = require("os");
-  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), "astack-routing-test-"));
-  const gate = path.join(root, "hooks", "routing-gate.cjs");
-  const fire = (payload, env = {}) => {
-    const out = execFileSync("node", [gate], {
-      input: JSON.stringify(payload),
-      env: { ...process.env, ASTACK_ROUTING_DIR: stateDir, ASTACK_ROUTING: "", ...env },
-      encoding: "utf8",
-    });
-    if (!out.trim()) return null;
-    const j = JSON.parse(out);
-    return j.hookSpecificOutput ? j.hookSpecificOutput.permissionDecision : j.decision;
-  };
-  const edit = (session, file, extra = {}) =>
-    fire({
-      session_id: session,
-      hook_event_name: "PreToolUse",
-      tool_name: "Edit",
-      tool_input: { file_path: file },
-      ...extra,
-    });
-  const advisorDone = (session, type = "astack:advisor") =>
-    fire({ session_id: session, hook_event_name: "SubagentStop", agent_id: "a1", agent_type: type });
-  const stop = (session, active = false) =>
-    fire({ session_id: session, hook_event_name: "Stop", stop_hook_active: active });
-  const shellFails = (session) =>
-    fire({ session_id: session, hook_event_name: "PostToolUseFailure", tool_name: "Bash", error: "Exit code 1" });
-
-  check("routing-gate does nothing in a session that never armed it", () => {
-    for (const f of ["a", "b", "c", "d", "e"]) {
-      const d = edit("unarmed", `D:/repo/src/${f}.ts`);
-      if (d !== null) return `edit ${f} got ${d}`;
-    }
-    return stop("unarmed") === null ? null : "blocked a stop";
-  });
-
-  check("routing-gate arms when the model-routing skill is invoked", () => {
-    fire({ session_id: "s1", hook_event_name: "PreToolUse", tool_name: "Skill", tool_input: { skill: "astack:model-routing" } });
-    return fs.existsSync(path.join(stateDir, "s1.json")) ? null : "no state file written";
-  });
-
-  check("routing-gate ignores other skills", () => {
-    fire({ session_id: "other", hook_event_name: "PreToolUse", tool_name: "Skill", tool_input: { skill: "astack:review" } });
-    return fs.existsSync(path.join(stateDir, "other.json")) ? "armed on astack:review" : null;
-  });
-
-  check("routing-gate allows the first three files, then denies a fourth", () => {
-    for (const f of ["a", "b", "c"]) {
-      const d = edit("s1", `D:/repo/src/${f}.ts`);
-      if (d !== null) return `file ${f} got ${d}`;
-    }
-    const d = edit("s1", "D:/repo/src/d.ts");
-    return d === "deny" ? null : `fourth file got ${d}`;
-  });
-
-  check("routing-gate lets a known file be edited again while the gate is closed", () => {
-    const d = edit("s1", "D:\\repo\\src\\A.ts"); // same file, Windows spelling
-    return d === null ? null : `got ${d}`;
-  });
-
-  check("routing-gate does not gate subagents or scratch files", () => {
-    const sub = edit("s1", "D:/repo/src/e.ts", { agent_id: "w1", agent_type: "general-purpose" });
-    if (sub !== null) return `subagent edit got ${sub}`;
-    const tmp = edit("s1", path.join(os.tmpdir(), "claude", "scratch.diff"));
-    return tmp === null ? null : `scratch file got ${tmp}`;
-  });
-
-  check("routing-gate blocks the stop once when three files changed unreviewed", () => {
-    if (stop("s1") !== "block") return "did not block";
-    return stop("s1", true) === null ? null : "blocked again while stop_hook_active";
-  });
-
-  check("routing-gate is not opened by an agent that is not the advisor", () => {
-    advisorDone("s1", "astack:scout");
-    const d = edit("s1", "D:/repo/src/d.ts");
-    return d === "deny" ? null : `got ${d}`;
-  });
-
-  check("routing-gate opens both gates when the advisor finishes", () => {
-    advisorDone("s1");
-    const d = edit("s1", "D:/repo/src/d.ts");
-    if (d !== null) return `fourth file still got ${d}`;
-    return stop("s1") === null ? null : "stop blocked right after a review";
-  });
-
-  check("routing-gate escalates on the third shell failure in a row, not before", () => {
-    if (shellFails("s1") !== null) return "fired on failure 1";
-    if (shellFails("s1") !== null) return "fired on failure 2";
-    return shellFails("s1") === "block" ? null : "silent on failure 3";
-  });
-
-  check("routing-gate resets the failure count after a shell success", () => {
-    shellFails("s1");
-    fire({ session_id: "s1", hook_event_name: "PostToolUse", tool_name: "Bash" });
-    if (shellFails("s1") !== null) return "fired on failure 1 after a success";
-    return shellFails("s1") === null ? null : "fired on failure 2 after a success";
-  });
-
-  check("routing-gate honours its escape hatch", () => {
-    fire({ session_id: "s2", hook_event_name: "PreToolUse", tool_name: "Skill", tool_input: { skill: "model-routing" } });
-    for (const f of ["a", "b", "c"]) edit("s2", `D:/repo/src/${f}.ts`);
-    const d = edit("s2", "D:/repo/src/d.ts", {});
-    if (d !== "deny") return `control case got ${d}`;
-    const off = fire(
-      { session_id: "s2", hook_event_name: "PreToolUse", tool_name: "Edit", tool_input: { file_path: "D:/repo/src/d.ts" } },
-      { ASTACK_ROUTING: "off" }
-    );
-    return off === null ? null : `got ${off}`;
-  });
-
-  check("routing-gate arm, status and disarm work from the command line", () => {
-    const env = { ...process.env, ASTACK_ROUTING_DIR: stateDir };
-    execFileSync("node", [gate, "arm", "cli"], { env, encoding: "utf8" });
-    const status = JSON.parse(execFileSync("node", [gate, "status", "cli"], { env, encoding: "utf8" }));
-    if (!status.state || !status.state.armed) return "arm did not arm";
-    if (status.config.planGateFiles !== readJSON("skills/model-routing/routing.json").planGateFiles) return "status does not read routing.json";
-    execFileSync("node", [gate, "disarm", "cli"], { env, encoding: "utf8" });
-    return fs.existsSync(path.join(stateDir, "cli.json")) ? "disarm left the state file" : null;
-  });
-
-  fs.rmSync(stateDir, { recursive: true, force: true });
-}
-
 // ---------- every script must at least parse ----------
 // The session-start hook shipped with a syntax error because nothing ever executed it.
 // Existence checks are not enough: run every script, every time.
 const SCRIPTS = [
   "hooks/lib.cjs",
-  "hooks/careful.cjs",
-  "hooks/commit-gate.cjs",
-  "hooks/secret-scan.cjs",
   "hooks/session-start.cjs",
   "hooks/router.cjs",
-  "hooks/routing-gate.cjs",
   "bin/token-stats.cjs",
   "scripts/gen-ecc-catalogue.cjs",
 ];

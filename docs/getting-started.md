@@ -70,18 +70,13 @@ Invoke directly when you want to force it: `/where-was-i`, `/verify`, `/ship`,
 
 ## When something is in the way
 
-Every hook has an off switch. Set it for one command, not for the session, unless you
-mean it.
+No astack hook asks or blocks. The router only suggests a skill; to silence it:
 
 ```bash
-ASTACK_COMMIT_GATE=off   # skip the manual-test gate once
-ASTACK_CAREFUL=off       # skip the destructive-command guard
-ASTACK_SECRET_SCAN=off   # skip the credential scan
-ASTACK_ROUTER=off        # stop skill recommendations
+ASTACK_ROUTER=off
 ```
 
-If you find yourself setting one of these often, that is a bug in the hook. Open the
-pattern and fix it rather than living with the workaround.
+If it keeps suggesting the wrong skill, fix the pattern in `hooks/router.cjs`.
 
 ## Keeping it honest
 

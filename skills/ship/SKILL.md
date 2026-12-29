@@ -28,9 +28,8 @@ Deploy is **not** the same as push in this workspace. Check which repo you are i
   wear           nothing is deployed. Host is still undecided on purpose.
 ```
 
-Never run `wrangler deploy` or any Cloudflare write on your own initiative. The
-`careful` hook blocks it, and the hook is the backstop, not the rule. The rule is: read
-Cloudflare freely, change nothing without Amol confirming that exact change.
+Never run `wrangler deploy` or any Cloudflare write on your own initiative. No hook
+blocks it, so the rule is all there is: read Cloudflare freely, change nothing without Amol confirming that exact change.
 
 ## Step 1 — verify first
 
@@ -67,8 +66,7 @@ and the branch is what deploys. That is what this step exists to surface.
 Hand Amol the manual test from the `verify` skill and stop. Do not commit.
 
 His standing rule: never `git commit` or `git push` until he has confirmed his own
-manual test passed, or has explicitly asked to commit. The `commit-gate` hook will ask
-before either command runs. Do not try to route around it.
+manual test passed, or has explicitly asked to commit. No hook checks this.
 
 Wait. When he says it passed, or says commit, continue.
 

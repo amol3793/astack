@@ -69,8 +69,7 @@ a Haiku `scout` agent does the sweeps, and a Fable `advisor` agent is consulted 
 checkpoints: the plan for a task past three files, the final diff, and after three
 failures in a row. `review`, `security`, `scale`, `launch` and `product` carry
 `model: opus` in their frontmatter, so they run on Opus for the turn that invokes them
-whatever the session model is. Invoking the skill arms `routing-gate.cjs`, which enforces
-the checkpoints; thresholds are in `skills/model-routing/routing.json`. Small tasks score
+whatever the session model is. The checkpoints are advice, not enforced; thresholds are in `skills/model-routing/routing.json`. Small tasks score
 0 and never touch the advisor.
 
 ### `caveman` / `caveman-stats`

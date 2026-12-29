@@ -177,3 +177,25 @@ pre-1.0 releases daily, and can install edit hooks.
 
 **Reopen when.** `/audit` shows `design` unused for a month, or impeccable reaches 1.0
 and a trial on `workout/` shows its detector catching defects `web` VISUAL mode missed.
+
+## D009 — no hook that asks, denies or blocks
+Date: 2026-12-29
+Status: active
+
+**Decision.** Removed `careful`, `commit-gate`, `secret-scan` and `routing-gate` from astack,
+and stopped loading the `dead-ends-guard` mod in `~/.claude/settings.json`. Kept
+`session-start` and `router`, which only add context.
+
+**Why.** Owner request. Amol approved every prompt without reading it, so the prompts
+protected nothing, and one that appeared while he was away stopped the work.
+
+**Cost accepted.** Never commit before a manual test, never write to Cloudflare unasked, and
+no secrets in tracked files are now text the model has to follow. Claude Code's own
+built-in checks (auto mode) are the only automatic ones left on destructive commands.
+
+**Rejected.**
+- *`disableAllHooks`* — it would also stop the hooks that load the spine and product context.
+- *Turn every ask into a deny* — nothing would wait for him, but work would still be blocked.
+
+**Reopen when.** Something is lost, leaked or deployed that one of these would have stopped.
+Restore from git history, and prefer a silent log over a prompt.
